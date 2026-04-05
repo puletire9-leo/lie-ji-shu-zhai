@@ -35,6 +35,7 @@ import {
     parsePmpxFile,
 } from '../lib/settings-io';
 import SettingsConflictModal from './SettingsConflictModal';
+import RelationCanvas from './RelationCanvas';
 
 const CAT_STYLES = {
     work: { color: 'var(--cat-work)', bg: 'var(--cat-work-bg)', icon: '📕' },
@@ -88,6 +89,7 @@ export default function SettingsPanel() {
     const [expandedCategory, setExpandedCategory] = useState(null);
     const [showExportFormat, setShowExportFormat] = useState(false);
     const [isFullscreen, setIsFullscreen] = useState(false);
+    const [showRelationCanvas, setShowRelationCanvas] = useState(false);
 
     // 删除确认弹窗状态
     const [deleteConfirm, setDeleteConfirm] = useState(null); // { message, onConfirm }
@@ -571,6 +573,7 @@ export default function SettingsPanel() {
         { key: 'settings', label: t('settings.tabSettings') },
         { key: 'apiConfig', label: t('settings.tabApi') },
         { key: 'preferences', label: t('settings.tabPreferences') },
+        { key: 'relation', label: '关系画布', icon: '🕸️' },
     ];
 
     return (
@@ -600,16 +603,22 @@ export default function SettingsPanel() {
                                 fontSize: 13, color: activeTab === tab.key ? 'var(--accent)' : 'var(--text-secondary)',
                                 borderBottom: activeTab === tab.key ? '2px solid var(--accent)' : '2px solid transparent',
                                 fontWeight: activeTab === tab.key ? 600 : 400, transition: 'all 0.15s', whiteSpace: 'nowrap',
+                                display: 'flex', alignItems: 'center', gap: 6,
                             }}
                             onClick={() => setActiveTab(tab.key)}
                         >
+                            {tab.icon && <span>{tab.icon}</span>}
                             {tab.label}
                         </button>
                     ))}
                 </div>
 
                 {/* 内容区 */}
-                {activeTab === 'apiConfig' ? (
+                {activeTab === 'relation' ? (
+                    <div style={{ flex: 1, minHeight: '400px', overflow: 'hidden' }}>
+                        <RelationCanvas workId={activeWorkId} />
+                    </div>
+                ) : activeTab === 'apiConfig' ? (
                     <div style={{ flex: 1, overflow: 'auto', padding: '20px 24px' }}>
                         <ApiConfigForm data={settings.apiConfig} onChange={data => handleSettingsSave('apiConfig', data)} />
                     </div>

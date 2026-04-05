@@ -21,8 +21,6 @@ services:
     env_file:
       - path: .env
         required: false
-      - path: .env.local
-        required: false
     environment:
       - NODE_ENV=production
       - HOSTNAME=0.0.0.0

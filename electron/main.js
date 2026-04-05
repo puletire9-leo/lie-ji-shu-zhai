@@ -53,6 +53,17 @@ let serverProcess;
 const isDev = process.argv.includes('--dev');
 const BASE_PORT = parseInt(process.env.PORT, 10) || 3000;
 let actualPort = BASE_PORT;
+
+// 暴力清理端口函数
+function forceKillPort(port) {
+    try {
+        execSync(`for /f "tokens=5" %a in ('netstat -aon ^| findstr :${port}') do taskkill /f /pid %a`);
+        log(`Port ${port} forcibly cleared.`);
+    } catch (e) {}
+}
+
+// 启动前先清场
+forceKillPort(BASE_PORT);
 let loadRetries = 0;
 const MAX_LOAD_RETRIES = 10;
 let serverReady = false; // 追踪服务器是否真正就绪
@@ -140,28 +151,35 @@ function createWindow() {
     });
 }
 
-// 检测端口是否可用
-function isPortAvailable(port) {
+/**
+ * Atomically bind to a port by actually listening.
+ * Returns { server, port } (call server.close() when the real server is ready),
+ * or null if no port in range is available.
+ * Holds the socket to prevent another process from grabbing it between check and use.
+ */
+function bindPortAtomic(startPort, maxTries = 10) {
     return new Promise((resolve) => {
-        const server = net.createServer();
-        server.once('error', () => resolve(false));
-        server.once('listening', () => {
-            server.close(() => resolve(true));
-        });
-        server.listen(port, '127.0.0.1');
-    });
-}
-
-// 查找可用端口
-async function findAvailablePort(startPort, maxTries = 10) {
-    for (let i = 0; i < maxTries; i++) {
-        const port = startPort + i;
-        if (await isPortAvailable(port)) {
-            return port;
+        let attempts = 0;
+        function tryOne() {
+            if (attempts >= maxTries) {
+                resolve(null);
+                return;
+            }
+            const port = startPort + attempts;
+            attempts++;
+            const server = net.createServer();
+            server.once('error', (err) => {
+                log(`[bindPortAtomic] Port ${port} unavailable: ${err.code}, trying next...`);
+                tryOne();
+            });
+            server.once('listening', () => {
+                log(`[bindPortAtomic] Successfully bound to port ${port}`);
+                resolve({ server, port });
+            });
+            server.listen(port, '127.0.0.1');
         }
-        log(`Port ${port} is in use, trying next...`);
-    }
-    return null;
+        tryOne();
+    });
 }
 
 // 尝试杀掉占用端口的进程 (Windows)
@@ -707,7 +725,15 @@ app.on('second-instance', () => {
 });
 
 app.on('window-all-closed', () => {
-    if (serverProcess) serverProcess.kill();
+    if (serverProcess) {
+        try {
+            // Windows 下暴力杀掉整个进程树，确保端口释放
+            execSync(`taskkill /pid ${serverProcess.pid} /f /t`);
+            log('Server process tree killed successfully.');
+        } catch (e) {
+            serverProcess.kill();
+        }
+    }
     app.quit();
 });
 

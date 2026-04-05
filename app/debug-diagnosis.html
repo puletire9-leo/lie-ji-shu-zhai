@@ -1,0 +1,376 @@
+<!DOCTYPE html>
+<html lang="zh-CN">
+<head>
+    <meta charset="UTF-8">
+    <meta name="viewport" content="width=device-width, initial-scale=1.0">
+    <title>关系画布诊断工具</title>
+    <style>
+        * { margin: 0; padding: 0; box-sizing: border-box; }
+        body {
+            font-family: 'Segoe UI', Arial, sans-serif;
+            background: #1a1a2e;
+            color: #eee;
+            padding: 20px;
+            line-height: 1.6;
+        }
+        .container { max-width: 1200px; margin: 0 auto; }
+        h1 { color: #3b82f6; margin-bottom: 10px; }
+        h2 { color: #8b5cf6; margin: 30px 0 15px; border-bottom: 2px solid #8b5cf6; padding-bottom: 8px; }
+        .btn {
+            background: #3b82f6;
+            color: white;
+            border: none;
+            padding: 12px 24px;
+            border-radius: 6px;
+            cursor: pointer;
+            font-size: 14px;
+            margin: 10px 5px;
+            transition: all 0.2s;
+        }
+        .btn:hover { background: #2563eb; transform: translateY(-2px); }
+        .btn:disabled { background: #666; cursor: not-allowed; transform: none; }
+        .btn.success { background: #22c55e; }
+        .btn.success:hover { background: #16a34a; }
+        .btn.error { background: #ef4444; }
+        .btn.error:hover { background: #dc2626; }
+        .card {
+            background: #16213e;
+            border-radius: 8px;
+            padding: 20px;
+            margin: 15px 0;
+            border-left: 4px solid #3b82f6;
+        }
+        .card.success { border-left-color: #22c55e; }
+        .card.error { border-left-color: #ef4444; }
+        .card.warning { border-left-color: #eab308; }
+        .stat-grid {
+            display: grid;
+            grid-template-columns: repeat(auto-fit, minmax(200px, 1fr));
+            gap: 15px;
+            margin: 15px 0;
+        }
+        .stat-card {
+            background: #1a1a2e;
+            padding: 15px;
+            border-radius: 6px;
+            text-align: center;
+        }
+        .stat-value { font-size: 28px; font-weight: bold; color: #3b82f6; }
+        .stat-label { font-size: 12px; color: #888; margin-top: 5px; }
+        pre {
+            background: #0f0f23;
+            padding: 15px;
+            border-radius: 6px;
+            overflow-x: auto;
+            font-size: 12px;
+            max-height: 400px;
+            overflow-y: auto;
+        }
+        .log-item {
+            padding: 5px 0;
+            border-bottom: 1px solid #333;
+        }
+        .log-item:last-child { border-bottom: none; }
+        .tag {
+            display: inline-block;
+            padding: 3px 8px;
+            border-radius: 4px;
+            font-size: 11px;
+            margin: 2px;
+        }
+        .tag.character { background: #3b82f6; }
+        .tag.location { background: #14b8a6; }
+        .tag.world { background: #8b5cf6; }
+        .tag.object { background: #f59e0b; }
+        .tag.plot { background: #ec4899; }
+        .tag.rules { background: #6b7280; }
+        .progress-bar {
+            width: 100%;
+            height: 8px;
+            background: #333;
+            border-radius: 4px;
+            overflow: hidden;
+            margin: 10px 0;
+        }
+        .progress-fill {
+            height: 100%;
+            background: linear-gradient(90deg, #3b82f6, #8b5cf6);
+            transition: width 0.3s;
+        }
+        .check-item {
+            display: flex;
+            align-items: center;
+            gap: 10px;
+            padding: 8px;
+            margin: 5px 0;
+        }
+        .check-icon { font-size: 18px; }
+        .check-pass { color: #22c55e; }
+        .check-fail { color: #ef4444; }
+        .node-list {
+            max-height: 300px;
+            overflow-y: auto;
+        }
+        .node-item {
+            background: #1a1a2e;
+            padding: 10px;
+            margin: 5px 0;
+            border-radius: 4px;
+            font-size: 12px;
+        }
+    </style>
+</head>
+<body>
+    <div class="container">
+        <h1>🔍 关系画布诊断工具</h1>
+        <p style="color: #888; margin-bottom: 20px;">
+            自动检测关系画布的数据链路问题
+        </p>
+
+        <div>
+            <button class="btn" onclick="runDiagnosis()">🚀 开始诊断</button>
+            <button class="btn success" onclick="fixCommonIssues()">🔧 修复常见问题</button>
+            <button class="btn" onclick="importTestData()">📥 导入测试数据</button>
+            <button class="btn error" onclick="clearAllData()">⚠️ 清空所有数据</button>
+        </div>
+
+        <div id="results"></div>
+    </div>
+
+    <script>
+        const SUPPORTED_CATEGORIES = ['character', 'location', 'world', 'object', 'plot', 'rules'];
+        const CATEGORY_NAMES = {
+            character: '人物',
+            location: '地点',
+            world: '世界观',
+            object: '物品',
+            plot: '大纲',
+            rules: '规则'
+        };
+
+        function log(message, type = 'info') {
+            const results = document.getElementById('results');
+            const div = document.createElement('div');
+            div.className = `card ${type}`;
+            div.innerHTML = `<pre>${message}</pre>`;
+            results.appendChild(div);
+            results.scrollTop = results.scrollHeight;
+        }
+
+        function runDiagnosis() {
+            const results = document.getElementById('results');
+            results.innerHTML = '';
+            
+            log('开始诊断...', 'info');
+            
+            // 检查 1: 作品 ID
+            const workId = localStorage.getItem('author-active-work-id') || 'work-default';
+            if (!workId) {
+                log('❌ 未找到作品 ID', 'error');
+            } else {
+                log(`✅ 作品 ID: ${workId}`, 'success');
+            }
+
+            // 检查 2: 设定集数据
+            const nodesKey = `author-settings-nodes-${workId}`;
+            const nodesData = localStorage.getItem(nodesKey);
+            
+            if (!nodesData) {
+                log('❌ 设定集数据为空', 'error');
+                log('请先在设定集管理中创建作品和设定项', 'warning');
+                return;
+            }
+
+            const nodes = JSON.parse(nodesData);
+            log(`✅ 设定集节点总数：${nodes.length}`, 'success');
+
+            // 统计类型
+            const typeStats = {};
+            nodes.forEach(n => {
+                typeStats[n.type] = (typeStats[n.type] || 0) + 1;
+            });
+            
+            log(`📊 类型统计:`, 'info');
+            const statsHtml = Object.entries(typeStats).map(([type, count]) => 
+                `<span class="tag">${type}: ${count}</span>`
+            ).join('');
+            document.querySelector('.card:last-child pre').innerHTML += '\n' + statsHtml;
+
+            // 检查 3: Item 节点
+            const itemNodes = nodes.filter(n => n.type === 'item');
+            if (itemNodes.length === 0) {
+                log('❌ 没有找到任何设定项 (type=item)', 'error');
+                log('请在文件夹下创建具体的设定项', 'warning');
+            } else {
+                log(`✅ 设定项数量：${itemNodes.length}`, 'success');
+            }
+
+            // 检查 4: 支持的类别
+            const supportedNodes = itemNodes.filter(n => SUPPORTED_CATEGORIES.includes(n.category));
+            const categoryStats = {};
+            SUPPORTED_CATEGORIES.forEach(cat => {
+                categoryStats[cat] = supportedNodes.filter(n => n.category === cat).length;
+            });
+
+            log(`📊 类别统计:`, 'info');
+            const catHtml = Object.entries(categoryStats)
+                .filter(([_, count]) => count > 0)
+                .map(([cat, count]) => `<span class="tag ${cat}">${CATEGORY_NAMES[cat]}: ${count}</span>`)
+                .join('');
+            document.querySelector('.card:last-child pre').innerHTML += '\n' + catHtml;
+
+            if (supportedNodes.length === 0) {
+                log('❌ 没有在支持类别中的节点', 'error');
+                log(`支持的类别：${SUPPORTED_CATEGORIES.join(', ')}`, 'warning');
+            } else {
+                log(`✅ 可显示的节点数：${supportedNodes.length}`, 'success');
+            }
+
+            // 检查 5: 关系数据
+            const relationsKey = `author-relations-${workId}`;
+            const relationsData = localStorage.getItem(relationsKey);
+            
+            if (relationsData) {
+                const relations = JSON.parse(relationsData);
+                const positionCount = Object.keys(relations.nodePositions || {}).length;
+                const edgeCount = (relations.edges || []).length;
+                log(`✅ 关系数据：${positionCount} 个位置，${edgeCount} 条关系`, 'success');
+            } else {
+                log('ℹ️ 暂无关系数据 (正常，首次使用)', 'info');
+            }
+
+            // 显示前 10 个节点
+            if (supportedNodes.length > 0) {
+                log(`📋 前 10 个节点示例:`, 'info');
+                const nodeListHtml = supportedNodes.slice(0, 10).map(n => `
+                    <div class="node-item">
+                        <strong>${n.name}</strong> 
+                        <span class="tag ${n.category}">${CATEGORY_NAMES[n.category]}</span>
+                        <br/>
+                        ID: ${n.id} | 父节点：${n.parentId || '无'}
+                    </div>
+                `).join('');
+                document.querySelector('.card:last-child pre').innerHTML += '\n<div class="node-list">' + nodeListHtml + '</div>';
+            }
+
+            // 总结
+            const summary = [];
+            if (workId) summary.push('✅ 作品 ID 正常');
+            if (nodes.length > 0) summary.push('✅ 设定集有数据');
+            if (itemNodes.length > 0) summary.push('✅ 有设定项');
+            if (supportedNodes.length > 0) summary.push('✅ 有可显示的节点');
+            
+            if (summary.length === 4) {
+                log('\n🎉 所有检查通过！关系画布应该可以正常显示', 'success');
+            } else {
+                log('\n⚠️ 发现一些问题，请点击"修复常见问题"按钮', 'warning');
+            }
+        }
+
+        function fixCommonIssues() {
+            const workId = localStorage.getItem('author-active-work-id') || 'work-default';
+            const nodesKey = `author-settings-nodes-${workId}`;
+            let nodes = JSON.parse(localStorage.getItem(nodesKey) || '[]');
+
+            let fixed = false;
+
+            // 修复 1: 如果没有文件夹，创建默认文件夹
+            if (!nodes.some(n => n.type === 'folder')) {
+                const defaultFolders = [
+                    { category: 'character', name: '人物设定', icon: '👤' },
+                    { category: 'location', name: '空间/地点', icon: '🗺️' },
+                    { category: 'world', name: '世界观/设定', icon: '🌍' },
+                    { category: 'object', name: '物品/道具', icon: '🔮' },
+                    { category: 'plot', name: '大纲', icon: '📋' },
+                    { category: 'rules', name: '写作规则', icon: '📐' }
+                ];
+
+                defaultFolders.forEach((folder, index) => {
+                    nodes.push({
+                        id: `folder-${Date.now()}-${index}`,
+                        name: folder.name,
+                        type: 'folder',
+                        category: folder.category,
+                        icon: folder.icon,
+                        parentId: workId,
+                        createdAt: new Date().toISOString(),
+                        updatedAt: new Date().toISOString()
+                    });
+                });
+                fixed = true;
+                log('✅ 已创建默认文件夹', 'success');
+            }
+
+            // 保存修复
+            if (fixed) {
+                localStorage.setItem(nodesKey, JSON.stringify(nodes));
+                log('✅ 修复完成！请刷新关系画布', 'success');
+            } else {
+                log('ℹ️ 没有发现需要修复的问题', 'info');
+            }
+        }
+
+        function importTestData() {
+            const workId = localStorage.getItem('author-active-work-id') || 'work-default';
+            const nodesKey = `author-settings-nodes-${workId}`;
+            let nodes = JSON.parse(localStorage.getItem(nodesKey) || '[]');
+
+            // 找到或创建文件夹
+            let charFolder = nodes.find(n => n.category === 'character' && n.type === 'folder');
+            let worldFolder = nodes.find(n => n.category === 'world' && n.type === 'folder');
+
+            if (!charFolder || !worldFolder) {
+                log('❌ 请先点击"修复常见问题"创建文件夹', 'error');
+                return;
+            }
+
+            const testData = [
+                { name: '萧炎', category: 'character', parentId: charFolder.id },
+                { name: '药老', category: 'character', parentId: charFolder.id },
+                { name: '纳兰嫣然', category: 'character', parentId: charFolder.id },
+                { name: '云韵', category: 'character', parentId: charFolder.id },
+                { name: '小医仙', category: 'character', parentId: charFolder.id },
+                { name: '萧家', category: 'world', parentId: worldFolder.id },
+                { name: '云岚宗', category: 'world', parentId: worldFolder.id },
+                { name: '魂殿', category: 'world', parentId: worldFolder.id },
+            ];
+
+            let idCounter = Date.now();
+            testData.forEach(item => {
+                nodes.push({
+                    id: `node-${idCounter++}`,
+                    name: item.name,
+                    type: 'item',
+                    category: item.category,
+                    parentId: item.parentId,
+                    content: { description: `测试用的${item.name}` },
+                    icon: item.category === 'character' ? '👤' : '🌍',
+                    createdAt: new Date().toISOString(),
+                    updatedAt: new Date().toISOString()
+                });
+            });
+
+            localStorage.setItem(nodesKey, JSON.stringify(nodes));
+            log(`✅ 已导入 ${testData.length} 个测试数据`, 'success');
+            log('请刷新关系画布查看', 'info');
+        }
+
+        function clearAllData() {
+            if (!confirm('⚠️ 确定要清空所有数据吗？此操作不可恢复！')) return;
+
+            const workId = localStorage.getItem('author-active-work-id') || 'work-default';
+            const nodesKey = `author-settings-nodes-${workId}`;
+            const relationsKey = `author-relations-${workId}`;
+
+            localStorage.removeItem(nodesKey);
+            localStorage.removeItem(relationsKey);
+
+            log('✅ 已清空所有数据', 'success');
+            log('请刷新页面重新开始', 'info');
+        }
+
+        // 自动运行诊断
+        window.onload = runDiagnosis;
+    </script>
+</body>
+</html>

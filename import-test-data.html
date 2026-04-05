@@ -1,0 +1,159 @@
+<!DOCTYPE html>
+<html lang="zh-CN">
+<head>
+    <meta charset="UTF-8">
+    <meta name="viewport" content="width=device-width, initial-scale=1.0">
+    <title>导入测试数据</title>
+    <style>
+        body {
+            font-family: Arial, sans-serif;
+            max-width: 800px;
+            margin: 50px auto;
+            padding: 20px;
+            background: #1a1a1a;
+            color: #fff;
+        }
+        h1 { color: #3b82f6; }
+        .btn {
+            background: #3b82f6;
+            color: white;
+            border: none;
+            padding: 12px 24px;
+            border-radius: 6px;
+            cursor: pointer;
+            font-size: 16px;
+            margin: 10px 0;
+        }
+        .btn:hover { background: #2563eb; }
+        .btn:disabled { background: #666; cursor: not-allowed; }
+        #log {
+            background: #000;
+            padding: 15px;
+            border-radius: 6px;
+            margin-top: 20px;
+            max-height: 400px;
+            overflow-y: auto;
+            font-family: 'Courier New', monospace;
+            font-size: 12px;
+        }
+        .success { color: #22c55e; }
+        .error { color: #ef4444; }
+        .info { color: #3b82f6; }
+    </style>
+</head>
+<body>
+    <h1>📥 关系画布测试数据导入工具</h1>
+    <p>点击按钮导入《斗破苍穹》角色和势力数据到当前作品</p>
+    
+    <button class="btn" id="importBtn" onclick="importData()">
+        🚀 开始导入测试数据
+    </button>
+    
+    <div id="log"></div>
+
+    <script>
+        const testData = [
+            { name: '萧炎', category: 'character', content: { gender: '男', age: '16 岁', level: '斗之气三段', identity: '萧家少主', personality: '坚韧不拔' } },
+            { name: '药老', category: 'character', content: { gender: '男', level: '斗尊', identity: '萧炎的老师' } },
+            { name: '纳兰嫣然', category: 'character', content: { gender: '女', level: '斗师', identity: '云岚宗少宗主' } },
+            { name: '云韵', category: 'character', content: { gender: '女', level: '斗王', identity: '云岚宗宗主' } },
+            { name: '小医仙', category: 'character', content: { gender: '女', level: '大斗师', identity: '毒医' } },
+            { name: '海波东', category: 'character', content: { gender: '男', level: '斗皇', identity: '冰皇' } },
+            { name: '美杜莎女王', category: 'character', content: { gender: '女', level: '斗皇巅峰', identity: '蛇人族女王' } },
+            { name: '萧战', category: 'character', content: { gender: '男', level: '大斗师', identity: '萧家家主' } },
+            { name: '萧薰儿', category: 'character', content: { gender: '女', level: '斗师', identity: '古族大小姐' } },
+            { name: '魂天帝', category: 'character', content: { gender: '男', level: '斗圣巅峰', identity: '魂族族长' } },
+            { name: '萧家', category: 'world', content: { type: '家族', location: '乌坦城' } },
+            { name: '云岚宗', category: 'world', content: { type: '宗门', location: '加玛帝国' } },
+            { name: '魂殿', category: 'world', content: { type: '邪恶组织' } },
+            { name: '米特尔拍卖行', category: 'world', content: { type: '商业组织' } },
+            { name: '蛇人族', category: 'world', content: { type: '种族', location: '塔戈尔大沙漠' } },
+            { name: '古族', category: 'world', content: { type: '远古种族' } },
+            { name: '炼药师公会', category: 'world', content: { type: '组织' } },
+            { name: '丹塔', category: 'world', content: { type: '炼药师组织' } }
+        ];
+
+        function log(message, type = 'info') {
+            const logDiv = document.getElementById('log');
+            const line = document.createElement('div');
+            line.className = type;
+            line.textContent = `[${new Date().toLocaleTimeString()}] ${message}`;
+            logDiv.appendChild(line);
+            logDiv.scrollTop = logDiv.scrollHeight;
+        }
+
+        async function importData() {
+            const btn = document.getElementById('importBtn');
+            btn.disabled = true;
+            btn.textContent = '⏳ 导入中...';
+            
+            document.getElementById('log').innerHTML = '';
+            
+            try {
+                log('开始导入测试数据...', 'info');
+                
+                // 获取当前作品 ID
+                const workId = localStorage.getItem('author-active-work-id') || 'work-default';
+                log(`当前作品 ID: ${workId}`, 'info');
+                
+                // 获取现有节点
+                const nodesKey = `author-settings-nodes-${workId}`;
+                let existingNodes = JSON.parse(localStorage.getItem(nodesKey) || '[]');
+                log(`现有节点数：${existingNodes.length}`, 'info');
+                
+                // 找到人物和世界观的父节点
+                const characterParent = existingNodes.find(n => n.category === 'character' && n.type === 'folder');
+                const worldParent = existingNodes.find(n => n.category === 'world' && n.type === 'folder');
+                
+                if (!characterParent) {
+                    log('❌ 找不到人物设定的父节点！', 'error');
+                    return;
+                }
+                if (!worldParent) {
+                    log('❌ 找不到世界观/设定的父节点！', 'error');
+                    return;
+                }
+                
+                log(`✓ 人物父节点：${characterParent.name}`, 'success');
+                log(`✓ 世界观父节点：${worldParent.name}`, 'success');
+                
+                // 创建新节点
+                const newNodes = [];
+                let idCounter = Date.now();
+                
+                testData.forEach(item => {
+                    const parentId = item.category === 'character' ? characterParent.id : worldParent.id;
+                    const newNode = {
+                        id: `node-${idCounter++}`,
+                        name: item.name,
+                        type: 'item',
+                        category: item.category,
+                        parentId: parentId,
+                        content: item.content,
+                        icon: item.category === 'character' ? '👤' : '🌍',
+                        createdAt: new Date().toISOString(),
+                        updatedAt: new Date().toISOString()
+                    };
+                    newNodes.push(newNode);
+                    log(`✓ 创建节点：${item.name} → ${item.category}`, 'success');
+                });
+                
+                // 保存所有节点
+                const allNodes = [...existingNodes, ...newNodes];
+                localStorage.setItem(nodesKey, JSON.stringify(allNodes));
+                
+                log(`✅ 导入成功！共导入 ${newNodes.length} 个节点`, 'success');
+                log(`总节点数：${allNodes.length}`, 'success');
+                log('请刷新设定集管理或关系画布查看新数据', 'info');
+                
+            } catch (error) {
+                log(`❌ 导入失败：${error.message}`, 'error');
+                console.error(error);
+            } finally {
+                btn.disabled = false;
+                btn.textContent = '🚀 重新导入';
+            }
+        }
+    </script>
+</body>
+</html>
